@@ -1,20 +1,14 @@
-cat << 'EOF' > .gitignore
-# Виртуальное окружение
 venv/
 .venv/
 
-# Базы данных
 *.sqlite3
-db.sqlite3
 
-# Конфигурация и секреты
 .env
+.env.*
+!.env.example
 
-# Скомпилированные файлы и кэш
 __pycache__/
 *.pyc
 
-# Статические файлы продакшна
 staticfiles/
 .DS_Store
-EOF

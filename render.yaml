@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: srs3_bd
+    runtime: python
+    plan: free
+    region: oregon
+    branch: pz8-rest-api
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    healthCheckPath: /readyz/
+
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.5"
+
+      - key: DJANGO_DEBUG
+        value: "False"
+
+      - key: DJANGO_SECRET_KEY
+        sync: false
+
+      - key: DJANGO_ALLOWED_HOSTS
+        value: srs3-bd.onrender.com
+
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: https://srs3-bd.onrender.com
+
+      - key: DATABASE_URL
+        sync: false

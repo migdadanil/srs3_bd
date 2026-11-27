@@ -23,17 +23,29 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY", "django-insecure-local-dev-key-change-me"
-)
+IS_RENDER = os.environ.get("RENDER", "").lower() == "true"
+DEBUG = os.environ.get(
+    "DJANGO_DEBUG", "False" if IS_RENDER else "True"
+).lower() == "true"
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() == "true"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+
+if DEBUG and not SECRET_KEY:
+    SECRET_KEY = "local-development-key-only"
+
+if not DEBUG and (
+    len(SECRET_KEY) < 50
+    or SECRET_KEY.startswith("replace-with")
+):
+    raise ImproperlyConfigured("Set a strong DJANGO_SECRET_KEY")
+
+if IS_RENDER and DEBUG:
+    raise ImproperlyConfigured("Disable DEBUG on Render")
 
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get(
-        "DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost,.onrender.com"
+        "DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost"
     ).split(",")
     if host.strip()
 ]
@@ -42,12 +54,27 @@ CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get(
         "DJANGO_CSRF_TRUSTED_ORIGINS",
-        "http://127.0.0.1:8000,http://localhost:8000,https://*.onrender.com",
+        "http://127.0.0.1:8000,http://localhost:8000"
     ).split(",")
     if origin.strip()
 ]
 
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if IS_RENDER:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    if not os.environ.get("DATABASE_URL"):
+        raise ImproperlyConfigured("Set DATABASE_URL")
+
+# Защита публичного сервиса
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_SSL_REDIRECT = not DEBUG and os.environ.get(
+    "DJANGO_SECURE_SSL_REDIRECT", "True"
+).lower() == "true"
+SECURE_HSTS_SECONDS = 3600 if not DEBUG else 0
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+
 
 # Application definition
 
@@ -160,7 +187,11 @@ WHITENOISE_MANIFEST_STRICT = False
 
 MAILERS = {
     "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        "BACKEND": (
+            "django.core.mail.backends.console.EmailBackend"
+            if DEBUG else
+            "django.core.mail.backends.smtp.EmailBackend"
+        ),
     },
 }
 
@@ -176,4 +207,28 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "{asctime} | {levelname} | {name} | {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+    },
+    "loggers": {
+        "config.urls": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
 }

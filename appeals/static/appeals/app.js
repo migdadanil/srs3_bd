@@ -10,14 +10,28 @@ async function apiRequest(url, options = {}) {
         'Content-Type': 'application/json',
         'X-CSRFToken': getCsrfToken(),
     };
-    const response = await fetch(url, {
-        ...options,
-        headers: {
-            ...defaultHeaders,
-            ...(options.headers || {})
-        },
-        credentials: 'same-origin'
-    });
+    let response;
+
+    try {
+        response = await fetch(url, {
+            ...options,
+            headers: {
+                ...defaultHeaders,
+                ...(options.headers || {})
+            },
+            credentials: 'same-origin'
+        });
+    } catch {
+        throw new Error(
+            'Сервис недоступен. Проверьте подключение и повторите попытку.'
+        );
+    }
+
+    if (response.status >= 500) {
+        throw new Error(
+            'Сервис временно недоступен. Попробуйте позже.'
+        );
+    }
 
     let data = null;
     if (response.status !== 204) {
@@ -37,6 +51,10 @@ async function apiRequest(url, options = {}) {
         }
         throw new Error(errorMsg);
     }
+    if (response.status !== 204 && data === null) {
+        throw new Error('Сервер вернул неожиданный ответ.');
+    }
+
     return data;
 }
 
@@ -46,10 +64,11 @@ function showAlert(message, type = 'success') {
     alert.className = `alert alert-${type} alert-dismissible fade show`;
     alert.innerHTML = `
         <div class="d-flex">
-            <div>${message}</div>
+            <div class="alert-message"></div>
         </div>
         <a class="btn-close" data-bs-dismiss="alert" aria-label="close"></a>
     `;
+    alert.querySelector('.alert-message').textContent = message;
     container.replaceChildren(alert);
     setTimeout(() => {
         alert.classList.remove('show');
@@ -162,7 +181,7 @@ function renderTicketsTable(tickets) {
             actionButtons += `<button class="btn btn-sm btn-outline-success me-1" onclick="changeStatus(${ticket.id}, 'done')">Завершить</button>`;
         }
 
-        actionButtons += `<button class="btn btn-sm btn-outline-danger" onclick="openDeleteModal(${ticket.id}, '${ticket.title.replace(/'/g, "\\'")}')">Удалить</button>`;
+        actionButtons += '<button class="btn btn-sm btn-outline-danger js-delete-ticket">Удалить</button>';
 
         const dateStr = new Date(ticket.created_at).toLocaleString('ru-RU', {
             day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -170,13 +189,23 @@ function renderTicketsTable(tickets) {
 
         tr.innerHTML = `
             <td><span class="text-muted">#${ticket.id}</span></td>
-            <td><strong>${ticket.title}</strong><div class="text-muted small">${ticket.description || 'Без описания'}</div></td>
-            <td>${ticket.category_name}</td>
+            <td><strong class="ticket-title"></strong><div class="text-muted small ticket-description"></div></td>
+            <td class="ticket-category"></td>
             <td>${priorityBadge}</td>
             <td>${statusBadge}</td>
             <td>${dateStr}</td>
             <td><div class="btn-list flex-nowrap">${actionButtons}</div></td>
         `;
+        tr.querySelector('.ticket-title').textContent = ticket.title;
+        tr.querySelector('.ticket-description').textContent =
+            ticket.description || 'Без описания';
+        tr.querySelector('.ticket-category').textContent =
+            ticket.category_name;
+
+        tr.querySelector('.js-delete-ticket').addEventListener(
+            'click', () => openDeleteModal(ticket.id, ticket.title)
+        );
+
         tbody.appendChild(tr);
     });
 }

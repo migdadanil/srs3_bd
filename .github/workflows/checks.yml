@@ -1,0 +1,66 @@
+name: Проверка приложения
+
+on:
+  push:
+    branches: [pz8-rest-api]
+  pull_request:
+    branches: [pz8-rest-api]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: ci_appeals
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d ci_appeals"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DJANGO_DEBUG: "True"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Установка зависимостей
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+
+      - name: Проверка Django
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Тесты SQLite
+        run: python manage.py test appeals -v 2
+
+      - name: Тесты PostgreSQL
+        env:
+          DATABASE_URL: postgresql://ci_user:ci_password@localhost:5432/ci_appeals
+        run: python manage.py test appeals -v 2
+
+      - name: Сборка приложения
+        run: bash build.sh
+
+      - name: Проверка документации
+        run: |
+          test -s README.md
+          test -s docs/api.md
+          test -s render.yaml
+          python -m py_compile scripts/smoke.py
